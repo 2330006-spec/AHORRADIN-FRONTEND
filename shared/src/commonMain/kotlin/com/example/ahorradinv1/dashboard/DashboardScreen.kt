@@ -33,7 +33,7 @@ fun DashboardScreen(onLogout: () -> Unit) {
     var saldo by remember { mutableStateOf(3250.0) }
     var ingresosTotales by remember { mutableStateOf(5000.0) }
     var gastosTotales by remember { mutableStateOf(1750.0) }
-    var metas by remember { mutableStateOf<List<Meta>>(emptyList()) }
+    val metas = remember { mutableStateListOf<Meta>() }
     val movimientos = remember { mutableStateListOf(
         Movement(1, "Depósito nómina", 3300.0, true, "15 May"),
         Movement(2, "Cafetería Starbucks", 45.0, false, "16 May")
@@ -41,10 +41,15 @@ fun DashboardScreen(onLogout: () -> Unit) {
 
     // Diálogos de acción
     var showDialog by remember { mutableStateOf<TransactionType?>(null) }
+    var showAddGoalDialog by remember { mutableStateOf(false) }
 
     // Carga inicial de metas desde el servicio existente
     LaunchedEffect(Unit) {
-        metas = apiService.obtenerMetas()
+        val remoteMetas = apiService.obtenerMetas()
+        if (remoteMetas.isNotEmpty()) {
+            metas.clear()
+            metas.addAll(remoteMetas)
+        }
     }
 
     Scaffold(
@@ -93,7 +98,19 @@ fun DashboardScreen(onLogout: () -> Unit) {
             Spacer(modifier = Modifier.height(32.dp))
 
             // Sección Mis Metas
-            SectionHeader("Mis Metas")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SectionHeader("Mis Metas")
+                TextButton(onClick = { showAddGoalDialog = true }) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Añadir Meta", fontWeight = FontWeight.Bold, color = EmeraldGreen)
+                }
+            }
+
             if (metas.isEmpty()) {
                 Text("No hay metas activas", color = SoftGray, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
             } else {
@@ -141,6 +158,68 @@ fun DashboardScreen(onLogout: () -> Unit) {
             }
         )
     }
+
+    if (showAddGoalDialog) {
+        AddGoalDialog(
+            onDismiss = { showAddGoalDialog = false },
+            onConfirm = { nombre, objetivo, ahorrado ->
+                val newId = (metas.maxOfOrNull { it.id } ?: 0) + 1
+                metas.add(Meta(newId, nombre, objetivo, ahorrado))
+                showAddGoalDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+fun AddGoalDialog(onDismiss: () -> Unit, onConfirm: (String, Double, Double) -> Unit) {
+    var nombre by remember { mutableStateOf("") }
+    var objetivo by remember { mutableStateOf("") }
+    var ahorrado by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nueva Meta de Ahorro", color = DarkBrown) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = nombre,
+                    onValueChange = { nombre = it },
+                    label = { Text("¿Qué quieres lograr?") },
+                    placeholder = { Text("Ej: Laptop, Viaje...") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                OutlinedTextField(
+                    value = objetivo,
+                    onValueChange = { objetivo = it },
+                    label = { Text("Monto Objetivo ($)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                OutlinedTextField(
+                    value = ahorrado,
+                    onValueChange = { ahorrado = it },
+                    label = { Text("Monto Ahorrado Inicial ($)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { 
+                    onConfirm(
+                        nombre, 
+                        objetivo.toDoubleOrNull() ?: 0.0, 
+                        ahorrado.toDoubleOrNull() ?: 0.0
+                    ) 
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen)
+            ) { Text("Guardar Meta") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+    )
 }
 
 @Composable
