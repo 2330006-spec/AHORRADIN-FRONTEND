@@ -23,7 +23,7 @@ class ApiService {
             })
         }
     }
-    private val BASE_URL = "http://10.0.2.2:8080"
+    private val BASE_URL = "https://ahorradin-backend-production.up.railway.app"
 
     suspend fun obtenerMetas(): List<Meta> {
         return try {
