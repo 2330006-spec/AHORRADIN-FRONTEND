@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.ahorradinv1.models.LoginResponse
 import com.example.ahorradinv1.models.Meta
+import com.example.ahorradinv1.dashboard.DashboardScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -53,7 +54,10 @@ fun App() {
                         sessionManager.guardarToken(token)
                         appState = AppState.Dashboard
                     })
-                    is AppState.Dashboard -> DashboardScreen()
+                    is AppState.Dashboard -> DashboardScreen(onLogout = {
+                        sessionManager.borrarToken()
+                        appState = AppState.Login
+                    })
                 }
             }
 
@@ -325,173 +329,4 @@ fun LoginScreen(
             }
         }
     }
-}
-
-
-@Composable
-fun DashboardScreen() {
-    val apiService = remember { ApiService() }
-    var metas by remember { mutableStateOf<List<Meta>>(emptyList()) }
-    
-    LaunchedEffect(Unit) {
-        metas = apiService.obtenerMetas()
-    }
-
-    var saldo by remember { mutableStateOf(3250.0) }
-    var ingresos by remember { mutableStateOf(5000.0) }
-    var gastos by remember { mutableStateOf(1750.0) }
-    var mostrarIngreso by remember { mutableStateOf(false) }
-    var mostrarGasto by remember { mutableStateOf(false) }
-    var cantidadIngreso by remember { mutableStateOf("") }
-    var cantidadGasto by remember { mutableStateOf("") }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFFF5F5F5))
-            .padding(16.dp)
-    ) {
-
-        Text(
-            text = "¡Hola, Mauricio Ramos Castro!",
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            elevation = CardDefaults.cardElevation(8.dp)
-        ) {
-
-            Column(
-                modifier = Modifier.padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Text(
-            text = "Mis Metas (Desde API)",
-            fontWeight = FontWeight.Bold,
-            fontSize = 20.sp
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Column {
-            metas.forEach { meta ->
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    elevation = CardDefaults.cardElevation(4.dp)
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(meta.nombre, fontWeight = FontWeight.Bold)
-                        Text("$${meta.ahorrado} / $${meta.objetivo}")
-                        LinearProgressIndicator(
-                            progress = { (meta.ahorrado / meta.objetivo).toFloat() },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Text(
-            text = "Movimientos Recientes",
-            fontWeight = FontWeight.Bold,
-            fontSize = 20.sp
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text("+3300 Depósito")
-        Text("-45 Cafetería")
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = Color(0xFF2E7D32)
-            ),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-
-            Column(
-                modifier = Modifier.padding(16.dp)
-            ) {
-
-                Text(
-                    "Recomendación Inteligente",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Text(
-                    "Reduce gastos hormiga esta semana y acelera tu ahorro para la Laptop.",
-                    color = Color.White
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        Button(onClick = { mostrarIngreso = true }) { Text("Añadir Ingreso") }
-                        Button(onClick = { mostrarGasto = true }) { Text("Añadir Gasto") }
-                    }
-                }
-
-
-    // Cuadros de diálogo para Ingresos y Gastos permanecen intactos
-    if (mostrarIngreso) {
-        AlertDialog(
-            onDismissRequest = { mostrarIngreso = false },
-            confirmButton = {
-                Button(onClick = {
-                    val monto = cantidadIngreso.toDoubleOrNull() ?: 0.0
-                    saldo += monto
-                    ingresos += monto
-                    cantidadIngreso = ""
-                    mostrarIngreso = false
-                }) { Text("Guardar") }
-            },
-            title = { Text("Nuevo Ingreso") },
-            text = { OutlinedTextField(value = cantidadIngreso, onValueChange = { cantidadIngreso = it }, label = { Text("Cantidad") }) }
-        )
-    }
-
-    if (mostrarGasto) {
-        AlertDialog(
-            onDismissRequest = { mostrarGasto = false },
-            confirmButton = {
-                Button(onClick = {
-                    val monto = cantidadGasto.toDoubleOrNull() ?: 0.0
-                    saldo -= monto
-                    gastos += monto
-                    cantidadGasto = ""
-                    mostrarGasto = false
-                }) { Text("Guardar") }
-            },
-            title = { Text("Nuevo Gasto") },
-            text = { OutlinedTextField(value = cantidadGasto, onValueChange = { cantidadGasto = it }, label = { Text("Cantidad") }) }
-        )
-    }
-}
 }
