@@ -21,6 +21,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Fingerprint
 import com.example.ahorradinv1.models.LoginResponse
 import com.example.ahorradinv1.models.Meta
 import com.example.ahorradinv1.dashboard.DashboardScreen
@@ -29,7 +31,10 @@ import kotlinx.coroutines.launch
 
 @Composable
 @Preview
-fun App() {
+fun App(
+    isBiometricAvailable: Boolean = false,
+    onBiometricLoginRequested: ((onSuccess: () -> Unit, onError: (String) -> Unit) -> Unit)? = null
+) {
     var appState by remember { mutableStateOf<AppState>(AppState.Login) }
     val sessionManager = remember { SessionManager() }
 
@@ -50,10 +55,14 @@ fun App() {
                 }
             ) { state ->
                 when (state) {
-                    is AppState.Login -> LoginScreen(onLoginSuccess = { token ->
-                        sessionManager.guardarToken(token)
-                        appState = AppState.Dashboard
-                    })
+                    is AppState.Login -> LoginScreen(
+                        onLoginSuccess = { token ->
+                            sessionManager.guardarToken(token)
+                            appState = AppState.Dashboard
+                        },
+                        isBiometricAvailable = isBiometricAvailable,
+                        onBiometricLoginRequested = onBiometricLoginRequested
+                    )
                     is AppState.Dashboard -> DashboardScreen(onLogout = {
                         sessionManager.borrarToken()
                         appState = AppState.Login
@@ -122,7 +131,9 @@ enum class LoginState {
 
 @Composable
 fun LoginScreen(
-    onLoginSuccess: (String) -> Unit
+    onLoginSuccess: (String) -> Unit,
+    isBiometricAvailable: Boolean = false,
+    onBiometricLoginRequested: ((onSuccess: () -> Unit, onError: (String) -> Unit) -> Unit)? = null
 ) {
     val apiService = remember { ApiService() }
     val scope = rememberCoroutineScope()
@@ -213,6 +224,35 @@ fun LoginScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (currentState == LoginState.WELCOME) {
+                    // BOTÓN BIOMÉTRICO (Siempre visible para evidencia)
+                    Button(
+                        onClick = {
+                            if (isBiometricAvailable && onBiometricLoginRequested != null) {
+                                onBiometricLoginRequested(
+                                    {
+                                        // Autenticación exitosa
+                                        onLoginSuccess("token_biometrico_123")
+                                    },
+                                    { msg ->
+                                        error = msg
+                                    }
+                                )
+                            } else {
+                                error = "Autenticación biométrica no disponible en este dispositivo"
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(64.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2196F3)), // Azul
+                        shape = RoundedCornerShape(32.dp),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp)
+                    ) {
+                        Icon(Icons.Default.Fingerprint, contentDescription = null, tint = Color.White)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Acceder con huella", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
                     Button(
                         onClick = { currentState = LoginState.LOGIN },
                         modifier = Modifier.fillMaxWidth().height(64.dp), // Botón más alto
@@ -316,15 +356,16 @@ fun LoginScreen(
                             Text("CANCEL", color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
                         }
                     }
+                }
 
-                    if (error.isNotEmpty()) {
-                        Text(
-                            text = error,
-                            color = Color(0xFFFF5252),
-                            modifier = Modifier.padding(top = 10.dp),
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
+                if (error.isNotEmpty()) {
+                    Text(
+                        text = error,
+                        color = Color(0xFFFF5252),
+                        modifier = Modifier.padding(top = 10.dp),
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }

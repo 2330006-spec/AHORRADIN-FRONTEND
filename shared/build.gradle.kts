@@ -37,6 +37,7 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             implementation(libs.compose.uiToolingPreview)
+            implementation("androidx.biometric:biometric:1.1.0")
 
             // Motor HTTP para Android
             implementation("io.ktor:ktor-client-okhttp:2.3.12")
