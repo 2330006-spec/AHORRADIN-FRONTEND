@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,6 +21,7 @@ import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import com.example.ahorradinv1.ApiService
 import com.example.ahorradinv1.models.Meta
 import com.example.ahorradinv1.models.Movement
+import kotlinx.coroutines.launch
 
 // Paleta de colores financiera moderna
 val EmeraldGreen = Color(0xFF2E7D32)
@@ -35,32 +37,45 @@ enum class DashboardTab {
 @Composable
 fun DashboardScreen(onLogout: () -> Unit) {
     val apiService = remember { ApiService() }
+    val scope = rememberCoroutineScope()
     
-    // Estados locales para simulación reactiva
+    // Estados principales desde Backend
     var selectedTab by remember { mutableStateOf(DashboardTab.RESUMEN) }
-    var saldo by remember { mutableStateOf(3250.0) }
-    var ingresosTotales by remember { mutableStateOf(5000.0) }
-    var gastosTotales by remember { mutableStateOf(1750.0) }
     val metas = remember { mutableStateListOf<Meta>() }
-    val movimientos = remember { mutableStateListOf(
-        Movement(1, "Depósito nómina", 3300.0, true, "15 May"),
-        Movement(2, "Cafetería Starbucks", 45.0, false, "16 May"),
-        Movement(3, "Pago Internet", 500.0, false, "14 May"),
-        Movement(4, "Venta de garage", 1200.0, true, "10 May")
-    ) }
+    val movimientos = remember { mutableStateListOf<Movement>() }
+    var isLoading by remember { mutableStateOf(true) }
+    var errorMessage by remember { mutableStateOf("") }
+
+    // Cálculos dinámicos basados en movimientos reales
+    val ingresosTotales = movimientos.filter { it.isIncome }.sumOf { it.amount }
+    val gastosTotales = movimientos.filter { !it.isIncome }.sumOf { it.amount }
+    val saldo = ingresosTotales - gastosTotales
+
+    // Carga inicial sincronizada con Railway
+    LaunchedEffect(Unit) {
+        try {
+            isLoading = true
+            errorMessage = ""
+            val remoteMetas = apiService.obtenerMetas()
+            val remoteMovimientos = apiService.obtenerMovimientos()
+            
+            metas.clear()
+            metas.addAll(remoteMetas)
+            
+            movimientos.clear()
+            movimientos.addAll(remoteMovimientos)
+            
+            isLoading = false
+        } catch (exception: Exception) {
+            errorMessage = "Error: ${exception.message ?: "Conexión Railway fallida"}"
+            isLoading = false
+        }
+    }
 
     // Diálogos de acción
     var showDialog by remember { mutableStateOf<TransactionType?>(null) }
     var showAddGoalDialog by remember { mutableStateOf(false) }
     var editingGoal by remember { mutableStateOf<Meta?>(null) }
-
-    // Carga inicial de metas
-    LaunchedEffect(Unit) {
-        val remoteMetas = apiService.obtenerMetas()
-        if (remoteMetas.isNotEmpty() && metas.isEmpty()) {
-            metas.addAll(remoteMetas)
-        }
-    }
 
     Scaffold(
         containerColor = CreamWhite,
@@ -106,128 +121,146 @@ fun DashboardScreen(onLogout: () -> Unit) {
             }
         }
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(top = 16.dp, bottom = 40.dp)
-        ) {
-            when (selectedTab) {
-                DashboardTab.RESUMEN -> {
-                    item { BalanceCard(saldo, ingresosTotales, gastosTotales) }
-                    
-                    item {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ActionButton("Ingreso", Icons.Default.Add, EmeraldGreen, Modifier.weight(1f)) { showDialog = TransactionType.INCOME }
-                            ActionButton("Gasto", Icons.Default.Remove, ExpenseRed, Modifier.weight(1f)) { showDialog = TransactionType.EXPENSE }
-                        }
-                    }
-
-                    item { SmartRecommendationCard() }
-
-                    item {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            SectionHeader("Mis Metas")
-                            TextButton(onClick = { selectedTab = DashboardTab.METAS }) {
-                                Text("Ver todas", color = EmeraldGreen, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-
-                    if (metas.isEmpty()) {
-                        item { Text("No hay metas activas", color = SoftGray, fontSize = 14.sp) }
-                    } else {
-                        items(metas.take(3)) { meta ->
-                            GoalItem(meta, onEdit = { editingGoal = meta })
-                        }
-                    }
-
-                    item {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            SectionHeader("Movimientos Recientes")
-                            TextButton(onClick = { selectedTab = DashboardTab.MOVIMIENTOS }) {
-                                Text("Ver todos", color = EmeraldGreen, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-
-                    items(movimientos.asReversed().take(4)) { move ->
-                        MovementItem(move)
-                    }
-                }
-
-                DashboardTab.MOVIMIENTOS -> {
-                    item {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ActionButton("Añadir Ingreso", Icons.Default.Add, EmeraldGreen, Modifier.weight(1f)) { showDialog = TransactionType.INCOME }
-                            ActionButton("Añadir Gasto", Icons.Default.Remove, ExpenseRed, Modifier.weight(1f)) { showDialog = TransactionType.EXPENSE }
-                        }
-                    }
-                    item { SectionHeader("Historial Completo") }
-                    items(movimientos.asReversed()) { move ->
-                        MovementItem(move)
-                    }
-                }
-
-                DashboardTab.METAS -> {
-                    item {
-                        Button(
-                            onClick = { showAddGoalDialog = true },
-                            modifier = Modifier.fillMaxWidth().height(56.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Añadir Nueva Meta", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    item { SectionHeader("Todas mis Metas") }
-                    items(metas) { meta ->
-                        GoalItem(meta, onEdit = { editingGoal = meta })
-                    }
-                }
+        if (isLoading) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = EmeraldGreen)
             }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(top = 16.dp, bottom = 40.dp)
+            ) {
 
-            item {
-                Spacer(modifier = Modifier.height(32.dp))
-                Button(
-                    onClick = onLogout,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = DarkBrown),
-                    shape = RoundedCornerShape(16.dp),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
-                ) {
-                    Icon(Icons.Default.ExitToApp, contentDescription = null, tint = Color.White)
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text("Cerrar sesión", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                when (selectedTab) {
+                    DashboardTab.RESUMEN -> {
+                        item { BalanceCard(saldo, ingresosTotales, gastosTotales) }
+                        
+                        item {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                ActionButton("Ingreso", Icons.Default.Add, EmeraldGreen, Modifier.weight(1f)) { showDialog = TransactionType.INCOME }
+                                ActionButton("Gasto", Icons.Default.Remove, ExpenseRed, Modifier.weight(1f)) { showDialog = TransactionType.EXPENSE }
+                            }
+                        }
+
+                        item { SmartRecommendationCard() }
+
+                        item {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                SectionHeader("Mis Metas")
+                                TextButton(onClick = { selectedTab = DashboardTab.METAS }) {
+                                    Text("Ver todas", color = EmeraldGreen, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        if (metas.isEmpty()) {
+                            item { Text("Sin metas en Railway", color = SoftGray, fontSize = 14.sp) }
+                        } else {
+                            items(metas.take(3)) { meta ->
+                                GoalItem(meta, onEdit = { editingGoal = meta })
+                            }
+                        }
+
+                        item {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                SectionHeader("Movimientos Recientes")
+                                TextButton(onClick = { selectedTab = DashboardTab.MOVIMIENTOS }) {
+                                    Text("Ver todos", color = EmeraldGreen, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        if (movimientos.isEmpty()) {
+                            item { Text("Sin movimientos en Railway", color = SoftGray, fontSize = 14.sp) }
+                        } else {
+                            items(movimientos.asReversed().take(4)) { move ->
+                                MovementItem(move)
+                            }
+                        }
+                    }
+
+                    DashboardTab.MOVIMIENTOS -> {
+                        item {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                ActionButton("Añadir Ingreso", Icons.Default.Add, EmeraldGreen, Modifier.weight(1f)) { showDialog = TransactionType.INCOME }
+                                ActionButton("Añadir Gasto", Icons.Default.Remove, ExpenseRed, Modifier.weight(1f)) { showDialog = TransactionType.EXPENSE }
+                            }
+                        }
+                        item { SectionHeader("Mis Movimientos") }
+                        if (movimientos.isEmpty()) {
+                            item { Text("No hay movimientos registrados", color = SoftGray) }
+                        } else {
+                            items(movimientos.asReversed()) { move ->
+                                MovementItem(move)
+                            }
+                        }
+                    }
+
+                    DashboardTab.METAS -> {
+                        item {
+                            Button(
+                                onClick = { showAddGoalDialog = true },
+                                modifier = Modifier.fillMaxWidth().height(56.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Añadir Nueva Meta", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        item { SectionHeader("Mis Metas") }
+                        if (metas.isEmpty()) {
+                            item { Text("No hay metas registradas", color = SoftGray) }
+                        } else {
+                            items(metas) { meta ->
+                                GoalItem(meta, onEdit = { editingGoal = meta })
+                            }
+                        }
+                    }
                 }
-                Spacer(modifier = Modifier.height(24.dp))
+
+                item {
+                    Spacer(modifier = Modifier.height(32.dp))
+                    Button(
+                        onClick = onLogout,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = DarkBrown),
+                        shape = RoundedCornerShape(16.dp),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
+                    ) {
+                        Icon(Icons.Default.ExitToApp, contentDescription = null, tint = Color.White)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text("Cerrar sesión", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                    Spacer(modifier = Modifier.height(24.dp))
+                }
             }
         }
     }
 
-    // Diálogos
+    // Diálogos de acción con integración POST Railway
     if (showDialog != null) {
         AddTransactionDialog(
             type = showDialog!!,
             onDismiss = { showDialog = null },
             onConfirm = { desc, amount ->
-                val isInc = showDialog == TransactionType.INCOME
-                val newMove = Movement(movimientos.size + 1, desc, amount, isInc, "Hoy")
-                movimientos.add(newMove)
-                if (isInc) {
-                    saldo += amount
-                    ingresosTotales += amount
-                } else {
-                    saldo -= amount
-                    gastosTotales += amount
+                scope.launch {
+                    val isInc = showDialog == TransactionType.INCOME
+                    val result = apiService.crearMovimiento(desc, amount, isInc)
+                    if (result != null) {
+                        movimientos.add(result)
+                    } else {
+                        errorMessage = "No se pudo guardar en Railway"
+                    }
+                    showDialog = null
                 }
-                showDialog = null
             }
         )
     }
@@ -236,9 +269,15 @@ fun DashboardScreen(onLogout: () -> Unit) {
         AddGoalDialog(
             onDismiss = { showAddGoalDialog = false },
             onConfirm = { nombre, objetivo, ahorrado ->
-                val newId = (metas.maxOfOrNull { it.id } ?: 0) + 1
-                metas.add(Meta(newId, nombre, objetivo, ahorrado))
-                showAddGoalDialog = false
+                scope.launch {
+                    val result = apiService.crearMeta(nombre, objetivo, ahorrado)
+                    if (result != null) {
+                        metas.add(result)
+                    } else {
+                        errorMessage = "No se pudo guardar en Railway"
+                    }
+                    showAddGoalDialog = false
+                }
             }
         )
     }
@@ -248,11 +287,23 @@ fun DashboardScreen(onLogout: () -> Unit) {
             meta = editingGoal!!,
             onDismiss = { editingGoal = null },
             onConfirm = { updatedMeta ->
-                val index = metas.indexOfFirst { it.id == updatedMeta.id }
-                if (index != -1) {
-                    metas[index] = updatedMeta
+                scope.launch {
+                    val result = apiService.actualizarMeta(
+                        updatedMeta.id,
+                        updatedMeta.nombre,
+                        updatedMeta.objetivo,
+                        updatedMeta.ahorrado
+                    )
+                    if (result != null) {
+                        val index = metas.indexOfFirst { it.id == result.id }
+                        if (index != -1) {
+                            metas[index] = result
+                        }
+                    } else {
+                        errorMessage = "No se pudo actualizar en Railway"
+                    }
+                    editingGoal = null
                 }
-                editingGoal = null
             }
         )
     }
