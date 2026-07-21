@@ -63,10 +63,14 @@ fun App(
                         isBiometricAvailable = isBiometricAvailable,
                         onBiometricLoginRequested = onBiometricLoginRequested
                     )
-                    is AppState.Dashboard -> DashboardScreen(onLogout = {
-                        sessionManager.borrarToken()
-                        appState = AppState.Login
-                    })
+                    is AppState.Dashboard -> DashboardScreen(
+                        onLogout = {
+                            sessionManager.borrarToken()
+                            appState = AppState.Login
+                        },
+                        isBiometricAvailable = isBiometricAvailable,
+                        onRequestBiometric = onBiometricLoginRequested
+                    )
                 }
             }
 

@@ -35,7 +35,11 @@ enum class DashboardTab {
 }
 
 @Composable
-fun DashboardScreen(onLogout: () -> Unit) {
+fun DashboardScreen(
+    onLogout: () -> Unit,
+    isBiometricAvailable: Boolean = false,
+    onRequestBiometric: ((onSuccess: () -> Unit, onError: (String) -> Unit) -> Unit)? = null
+) {
     val apiService = remember { ApiService() }
     val scope = rememberCoroutineScope()
     
@@ -134,6 +138,24 @@ fun DashboardScreen(onLogout: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 contentPadding = PaddingValues(top = 16.dp, bottom = 40.dp)
             ) {
+                if (errorMessage.isNotEmpty()) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = ExpenseRed.copy(alpha = 0.1f)),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Error, contentDescription = null, tint = ExpenseRed)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(errorMessage, color = ExpenseRed, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                }
 
                 when (selectedTab) {
                     DashboardTab.RESUMEN -> {
@@ -141,8 +163,20 @@ fun DashboardScreen(onLogout: () -> Unit) {
                         
                         item {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                ActionButton("Ingreso", Icons.Default.Add, EmeraldGreen, Modifier.weight(1f)) { showDialog = TransactionType.INCOME }
-                                ActionButton("Gasto", Icons.Default.Remove, ExpenseRed, Modifier.weight(1f)) { showDialog = TransactionType.EXPENSE }
+                                ActionButton("Ingreso", Icons.Default.Add, EmeraldGreen, Modifier.weight(1f)) { 
+                                    showDialog = TransactionType.INCOME 
+                                }
+                                ActionButton("Gasto", Icons.Default.Remove, ExpenseRed, Modifier.weight(1f)) { 
+                                    if (isBiometricAvailable && onRequestBiometric != null) {
+                                        onRequestBiometric(
+                                            { showDialog = TransactionType.EXPENSE },
+                                            { msg -> errorMessage = "No se autorizó el registro del gasto: $msg" }
+                                        )
+                                    } else {
+                                        // Fallback si no hay biometría o callback
+                                        showDialog = TransactionType.EXPENSE 
+                                    }
+                                }
                             }
                         }
 
@@ -186,8 +220,19 @@ fun DashboardScreen(onLogout: () -> Unit) {
                     DashboardTab.MOVIMIENTOS -> {
                         item {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                ActionButton("Añadir Ingreso", Icons.Default.Add, EmeraldGreen, Modifier.weight(1f)) { showDialog = TransactionType.INCOME }
-                                ActionButton("Añadir Gasto", Icons.Default.Remove, ExpenseRed, Modifier.weight(1f)) { showDialog = TransactionType.EXPENSE }
+                                ActionButton("Añadir Ingreso", Icons.Default.Add, EmeraldGreen, Modifier.weight(1f)) { 
+                                    showDialog = TransactionType.INCOME 
+                                }
+                                ActionButton("Añadir Gasto", Icons.Default.Remove, ExpenseRed, Modifier.weight(1f)) { 
+                                    if (isBiometricAvailable && onRequestBiometric != null) {
+                                        onRequestBiometric(
+                                            { showDialog = TransactionType.EXPENSE },
+                                            { msg -> errorMessage = "No se autorizó el registro del gasto: $msg" }
+                                        )
+                                    } else {
+                                        showDialog = TransactionType.EXPENSE 
+                                    }
+                                }
                             }
                         }
                         item { SectionHeader("Mis Movimientos") }
